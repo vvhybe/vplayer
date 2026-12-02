@@ -1,0 +1,72 @@
+import { describe, expect, test } from "vitest";
+import { isSubtitles, toVtt } from "./subtitles";
+
+const SRT = `1
+00:00:01,000 --> 00:00:03,500
+Hello.
+
+2
+00:00:04,250 --> 00:01:02,007
+Two lines,
+one cue.
+`;
+
+describe("subtitles files", () => {
+  test("are told by their name", () => {
+    expect(isSubtitles("film.srt")).toBe(true);
+    expect(isSubtitles("Film.VTT")).toBe(true);
+    expect(isSubtitles("film.webm")).toBe(false);
+    expect(isSubtitles("srt")).toBe(false);
+  });
+});
+
+describe("toVtt", () => {
+  test("an SRT becomes WebVTT: a header, dots for commas, no numbers", () => {
+    expect(toVtt(SRT)).toBe(`WEBVTT
+
+00:00:01.000 --> 00:00:03.500
+Hello.
+
+00:00:04.250 --> 00:01:02.007
+Two lines,
+one cue.
+`);
+  });
+
+  test("Windows line ends and a byte-order mark change nothing", () => {
+    expect(toVtt(`\uFEFF${SRT.replace(/\n/g, "\r\n")}`)).toBe(toVtt(SRT));
+  });
+
+  test("short hours and milliseconds are written out whole", () => {
+    expect(toVtt("1\n0:00:01,5 --> 0:00:02,25\nshort\n")).toBe("WEBVTT\n\n00:00:01.500 --> 00:00:02.250\nshort\n");
+  });
+
+  test("a cue without a number, or with blank lines around, still counts", () => {
+    expect(toVtt("\n\n00:00:01,000 --> 00:00:02,000\nno number\n\n\n")).toBe(
+      "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nno number\n",
+    );
+  });
+
+  test("a block without timing is dropped, the rest kept", () => {
+    expect(toVtt(`garbage line\n\n${SRT}`)).toBe(toVtt(SRT));
+  });
+
+  test("a file with no cue at all is no subtitles", () => {
+    expect(toVtt("")).toBeNull();
+    expect(toVtt("just some text\nand more")).toBeNull();
+    expect(toVtt("1\n00:00:01,000 --> 00:00:02,000\n")).toBeNull();
+  });
+
+  test("a WebVTT file is kept as it is, its line ends and mark tidied", () => {
+    const vtt = "WEBVTT\n\n00:01.000 --> 00:02.000\nalready\n";
+    expect(toVtt(vtt)).toBe(vtt);
+    expect(toVtt(`\uFEFF${vtt.replace(/\n/g, "\r\n")}`)).toBe(vtt);
+  });
+
+  test("a text that would end a cue early can't", () => {
+    // in WebVTT an arrow inside a cue's text starts a new cue: it's written so it reads the same
+    expect(toVtt("1\n00:00:01,000 --> 00:00:02,000\nleft --> right\n")).toBe(
+      "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nleft --&gt; right\n",
+    );
+  });
+});
