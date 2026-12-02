@@ -24,6 +24,8 @@ export type Opened = { url: string; name: string };
 
 // how long the controls stay after the pointer stops, while playing: the original's 2.3 s
 const IDLE = 2300;
+// how long a word stays over the picture: half a second, then its 300 ms fade
+const FLASH = 800;
 // the volume slider keeps the keys a slider uses itself
 const SLIDER_KEYS = /^(Arrow|Page|Home$|End$)/;
 // the keys that turn something on and off: held down, they turn it once
@@ -186,6 +188,13 @@ export function Player({ video: opened, subtitles, onFailed, onEmptySubtitles }:
     window.clearTimeout(idleTimer.current);
     idleTimer.current = window.setTimeout(() => setIdle(true), IDLE);
   }
+
+  // the word goes once it has faded, or at the same moment where motion is reduced and it doesn't fade
+  useEffect(() => {
+    if (!flash) return;
+    const gone = window.setTimeout(() => setFlash(null), FLASH);
+    return () => window.clearTimeout(gone);
+  }, [flash]);
 
   /** A word over the picture for a moment: how far a skip went, the volume, the speed. */
   const say = (text: string, side: Side = "center") => setFlash((f) => ({ text, side, n: (f?.n ?? 0) + 1 }));
@@ -413,7 +422,7 @@ export function Player({ video: opened, subtitles, onFailed, onEmptySubtitles }:
           aria-hidden
           className={cx(
             "pointer-events-none absolute top-1/2 rounded-full px-4 py-1.5 text-sm font-semibold tabular-nums glass",
-            "motion-safe:animate-[fade_300ms_ease-in_500ms_reverse_both] motion-reduce:hidden",
+            "motion-safe:animate-[fade_300ms_ease-in_500ms_reverse_both]",
             SIDE[flash.side],
           )}
         >

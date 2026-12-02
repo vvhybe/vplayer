@@ -180,6 +180,17 @@ test("the keys: play and pause, five seconds either way, the volume, mute, the s
   }
 });
 
+test("with less motion asked for, the word over the picture shows without its fade, then goes", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await openClip(page);
+  await page.keyboard.press("ArrowRight");
+  const word = page.getByText("+5 s", { exact: true });
+  await expect(word).toBeVisible();
+  await expect(word).toHaveCSS("animation-name", "none");
+  await expect(word).toHaveCount(0, { timeout: 2000 });
+});
+
 test("a key held down turns what it toggles once, not on and off", async ({ page }) => {
   await page.goto("/");
   await openClip(page);
