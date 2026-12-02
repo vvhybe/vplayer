@@ -1,6 +1,6 @@
 import { Captions, FolderOpen, Play } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ACCENTS, STORAGE_KEY, accentFrom, loadAccent } from "./accent";
+import { ACCENTS, STORAGE_KEY, accentFrom, inkOn, loadAccent } from "./accent";
 import { cx } from "./lib/cx";
 import { STEP } from "./media";
 import { Player, type Opened } from "./Player";
@@ -160,7 +160,10 @@ export function VPlayer() {
   }
 
   return (
-    <div className="grid w-full max-w-4xl gap-4 font-ui" style={{ "--accent": accent } as CSSProperties}>
+    <div
+      className="grid w-full max-w-4xl gap-4 font-ui"
+      style={{ "--accent": accent, "--on-accent": inkOn(accent) } as CSSProperties}
+    >
       {video ? (
         <Player
           key={video.url}
@@ -176,7 +179,7 @@ export function VPlayer() {
         // min-w-0: a 16:9 box taller than its ratio on a phone mustn't widen the page to keep it
         <div className="grid aspect-video w-full min-w-0 place-items-center rounded-2xl border-2 border-dashed border-edge p-6 text-center">
           <div className="grid justify-items-center gap-4">
-            <span className="grid size-16 place-items-center rounded-full bg-(--accent) text-white shadow-[0_0_8px_2px_var(--accent)]">
+            <span className="grid size-16 place-items-center rounded-full bg-(--accent) text-(--on-accent) shadow-[0_0_8px_2px_var(--accent)]">
               <Play aria-hidden className="size-7 translate-x-0.5 fill-current" />
             </span>
             {/* a phone has nothing to drop */}
@@ -184,7 +187,7 @@ export function VPlayer() {
               <span className="sm:hidden">play a video</span>
               <span className="hidden sm:inline">open or drop a video</span>
             </h2>
-            <Picker accept="video/*,.vtt,.srt" onFiles={take} className="bg-(--accent) text-white">
+            <Picker accept="video/*,.vtt,.srt" onFiles={take} className="bg-(--accent) text-(--on-accent)">
               <FolderOpen aria-hidden className="size-4" />
               open a video
             </Picker>

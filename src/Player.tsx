@@ -362,7 +362,7 @@ export function Player({ video: opened, subtitles, onFailed, onEmptySubtitles }:
               onPointerDown={keepFocus}
               onClick={toggle}
               // the original's play button took the accent once the video had loaded
-              className={cx(ROUND, "size-12 @sm:size-18", media.ready ? "bg-(--accent) text-white" : "glass")}
+              className={cx(ROUND, "size-12 @sm:size-18", media.ready ? "bg-(--accent) text-(--on-accent)" : "glass")}
             >
               <Play className="size-5 translate-x-0.5 fill-current @sm:size-8" />
             </button>

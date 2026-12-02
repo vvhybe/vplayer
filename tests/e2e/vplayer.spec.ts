@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Locator } from "@playwright/test";
+import { ACCENTS, contrast } from "../../src/accent";
 
 // a clip made for these tests: twelve seconds of a test pattern and a tone, WebM so any Chromium plays it
 const CLIP = join(process.cwd(), "tests/fixtures/clip.webm");
@@ -446,6 +447,36 @@ test("the accent: the 2022 blue, a swatch, or clr in the address, as the attribu
   await page.goto("/?clr=ff256e");
   expect(await accent()).toBe("#ff256e");
   await expect(page.getByRole("button", { name: "pink" })).toHaveAttribute("aria-pressed", "true");
+});
+
+/** The contrast between an element's words and its background, as WCAG counts it. */
+async function legibility(el: Locator) {
+  const [fg, bg] = await el.evaluate((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]);
+  const hex = (rgb: string) =>
+    `#${rgb
+      .match(/\d+/g)!
+      .slice(0, 3)
+      .map((n) => Number(n).toString(16).padStart(2, "0"))
+      .join("")}`;
+  return contrast(hex(fg), hex(bg));
+}
+
+test("the words on the accent read, whatever the colour", async ({ page }) => {
+  await page.goto("/");
+  const open = page.locator("label").filter({ hasText: "open a video" });
+  for (const a of ACCENTS) {
+    await page.getByRole("button", { name: a.name }).click();
+    expect(await legibility(open), a.name).toBeGreaterThanOrEqual(4.5);
+  }
+  // white, asked for in the address, once vanished into white words
+  await page.goto("/?clr=ffffff");
+  expect(await legibility(open)).toBeGreaterThanOrEqual(4.5);
+  await page.goto("/?clr=000080");
+  expect(await legibility(open)).toBeGreaterThanOrEqual(4.5);
+  // and the round play button over the paused picture
+  await openClip(page);
+  await page.keyboard.press("Space");
+  expect(await legibility(page.locator("[aria-hidden] > div > button").nth(1))).toBeGreaterThanOrEqual(4.5);
 });
 
 test("with storage blocked, it still plays, in blue", async ({ page }) => {
