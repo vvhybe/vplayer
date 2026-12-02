@@ -107,21 +107,18 @@ test("a video dropped on the page plays", async ({ page }) => {
   await expect.poll(async () => (await state(page)).time).toBeGreaterThan(0);
 });
 
-/** The first play() with sound is refused, as a browser would, with the reason `name`. */
-async function refuseFirstPlay(page: Page, name: string) {
+/** Every play() with sound is refused, with the reason `name`, as a browser refusing sound before a click does. */
+async function refusePlayWithSound(page: Page, name: string) {
   await page.addInitScript((name) => {
     const play = HTMLMediaElement.prototype.play;
-    let refused = false;
     HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
-      if (refused || this.muted) return play.call(this);
-      refused = true;
-      return Promise.reject(new DOMException("refused for the test", name));
+      return this.muted ? play.call(this) : Promise.reject(new DOMException("refused for the test", name));
     };
   }, name);
 }
 
 test("a video the browser won't start with its sound starts muted", async ({ page }) => {
-  await refuseFirstPlay(page, "NotAllowedError");
+  await refusePlayWithSound(page, "NotAllowedError");
   await page.goto("/");
   await page.getByLabel("open a video").setInputFiles(CLIP);
   await expect.poll(async () => (await state(page)).time).toBeGreaterThan(0);
@@ -130,7 +127,7 @@ test("a video the browser won't start with its sound starts muted", async ({ pag
 });
 
 test("a video that fails to start for another reason waits, its sound kept", async ({ page }) => {
-  await refuseFirstPlay(page, "NotSupportedError");
+  await refusePlayWithSound(page, "NotSupportedError");
   await page.goto("/");
   await page.getByLabel("open a video").setInputFiles(CLIP);
   await expect(page.getByRole("button", { name: "play", exact: true })).toBeVisible();
