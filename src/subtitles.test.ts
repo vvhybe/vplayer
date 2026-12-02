@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { isSubtitles, toVtt } from "./subtitles";
+import { cueText, isSubtitles, toVtt } from "./subtitles";
 
 const SRT = `1
 00:00:01,000 --> 00:00:03,500
@@ -68,5 +68,30 @@ one cue.
     expect(toVtt("1\n00:00:01,000 --> 00:00:02,000\nleft --> right\n")).toBe(
       "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nleft --&gt; right\n",
     );
+  });
+});
+
+describe("cueText", () => {
+  test("the words alone: tags, voices and timestamps inside a cue are left out", () => {
+    expect(cueText("<i>tilted</i> and <b>bold</b>")).toBe("tilted and bold");
+    expect(cueText("<v Narrator>Once</v> <c.loud>upon</c> <00:00:01.500>a time")).toBe("Once upon a time");
+  });
+
+  test("the six WebVTT escapes read as what they stand for", () => {
+    expect(cueText("fish &amp; chips &lt;3, left --&gt; right")).toBe("fish & chips <3, left --> right");
+    expect(cueText("a&nbsp;b&lrm;c&rlm;")).toBe("a\u00a0b\u200ec\u200f");
+  });
+
+  test("an escape is read once: an escaped escape stays one", () => {
+    expect(cueText("&amp;lt;")).toBe("&lt;");
+  });
+
+  test("other ampersands are left as written", () => {
+    expect(cueText("Q&A, &copy; &unknown;")).toBe("Q&A, &copy; &unknown;");
+  });
+
+  test("an SRT's position marks are left out", () => {
+    expect(cueText("{\\an8}up top")).toBe("up top");
+    expect(cueText("{\\pos(10,20)}{\\an1}there")).toBe("there");
   });
 });

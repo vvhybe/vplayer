@@ -44,3 +44,16 @@ export function toVtt(text: string): string | null {
   }
   return cues.length ? `WEBVTT\n\n${cues.join("\n\n")}\n` : null;
 }
+
+// the escapes a WebVTT cue may hold, and the characters they stand for
+const ESCAPES: Record<string, number> = { amp: 0x26, lt: 0x3c, gt: 0x3e, nbsp: 0xa0, lrm: 0x200e, rlm: 0x200f };
+
+/**
+ * A cue's words as they read: its tags (<i>, <v Narrator>, <00:01.000>) and an SRT's position marks ({\an8})
+ * left out, its escapes (&amp;) written out, each once.
+ */
+export const cueText = (raw: string) =>
+  raw
+    .replace(/<[^>]*>/g, "")
+    .replace(/\{\\[^}]*\}/g, "")
+    .replace(/&(amp|lt|gt|nbsp|lrm|rlm);/g, (_, name: string) => String.fromCodePoint(ESCAPES[name]));

@@ -17,6 +17,7 @@ import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } fro
 import { cx } from "./lib/cx";
 import { RATES, STEP, clock, nextRate, seekTo, stepVolume } from "./media";
 import { Slider } from "./Slider";
+import { cueText } from "./subtitles";
 
 /** A file the visitor opened: its object URL, and its name. */
 export type Opened = { url: string; name: string };
@@ -190,7 +191,7 @@ export function Player({ video: opened, subtitles, onFailed }: Props) {
     const change = () =>
       setCue(
         Array.from(t.activeCues ?? [])
-          .map((c) => (c as VTTCue).text.replace(/<[^>]*>/g, ""))
+          .map((c) => cueText((c as VTTCue).text))
           .join("\n"),
       );
     t.addEventListener("cuechange", change);

@@ -237,6 +237,20 @@ test("subtitles from an .srt are rewritten as WebVTT, and show", async ({ page }
   await expect.poll(() => cue(page)).toBe("hello from an srt");
 });
 
+test("subtitles read as written: their escapes spelled out, an SRT's tags and marks left out", async ({ page }) => {
+  await page.goto("/");
+  await openClip(page);
+  await addSubtitles(page, "clip.vtt", "WEBVTT\n\n00:00.000 --> 00:11.000\nfish &amp; chips &lt;3\n");
+  await expect.poll(() => cue(page)).toBe("fish & chips <3");
+  await addSubtitles(
+    page,
+    "clip.srt",
+    "1\n00:00:00,000 --> 00:00:11,000\n{\\an8}<i>left --> right</i>\n",
+    "application/x-subrip",
+  );
+  await expect.poll(() => cue(page)).toBe("left --> right");
+});
+
 test("a video and its subtitles dropped together both come in", async ({ page }) => {
   await page.goto("/");
   await drop(page, [clip(), text("clip.srt", SRT)]);
