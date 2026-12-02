@@ -251,6 +251,59 @@ test("subtitles read as written: their escapes spelled out, an SRT's tags and ma
   await expect.poll(() => cue(page)).toBe("left --> right");
 });
 
+test("an older SRT, in Windows-1252 rather than UTF-8, still reads", async ({ page }) => {
+  await page.goto("/");
+  await openClip(page);
+  // café “hi”, as Windows wrote it
+  const words = Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x20, 0x93, 0x68, 0x69, 0x94]);
+  const latin = Buffer.concat([Buffer.from("1\n00:00:00,000 --> 00:00:11,000\n"), words, Buffer.from("\n")]);
+  await addSubtitles(page, "clip.srt", latin, "application/x-subrip");
+  await expect.poll(() => cue(page)).toBe("café “hi”");
+});
+
+test("subtitles this browser can't read are said so", async ({ page }) => {
+  await page.goto("/");
+  await openClip(page);
+  await page.evaluate(() => {
+    const gone = () => Promise.reject(new DOMException("the file is gone", "NotReadableError"));
+    Blob.prototype.arrayBuffer = gone;
+    Blob.prototype.text = gone;
+  });
+  await addSubtitles(page, "clip.vtt", VTT);
+  await expect(status(page)).toHaveText("This browser couldn't read clip.vtt.");
+});
+
+test("subtitles still being read when another video opens are left out", async ({ page }) => {
+  await page.goto("/");
+  await openClip(page);
+  // reading waits for the test to let it go, and says when it's done
+  await page.evaluate(() => {
+    const w = window as unknown as { release: () => void; read: boolean };
+    const gate = new Promise<void>((go) => (w.release = go));
+    for (const how of ["arrayBuffer", "text"] as const) {
+      const read = Blob.prototype[how] as (this: Blob) => Promise<unknown>;
+      Object.assign(Blob.prototype, {
+        [how](this: Blob) {
+          return gate.then(() => read.call(this)).finally(() => (w.read = true));
+        },
+      });
+    }
+  });
+  await addSubtitles(page, "first.vtt", VTT);
+  await page
+    .getByLabel("another video")
+    .setInputFiles({ name: "second.webm", mimeType: "video/webm", buffer: readFileSync(CLIP) });
+  await expect(status(page)).toHaveText("Playing second.webm.");
+
+  await page.evaluate(() => (window as unknown as { release: () => void }).release());
+  await page.waitForFunction(() => (window as unknown as { read?: boolean }).read);
+  // a frame for what the reading would have changed
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 100))));
+  // no CC button: the second video has no subtitles
+  await expect(page.getByRole("button", { name: /the subtitles$/ })).toHaveCount(0);
+  expect(await status(page).textContent()).toBe("Playing second.webm.");
+});
+
 test("a video and its subtitles dropped together both come in", async ({ page }) => {
   await page.goto("/");
   await drop(page, [clip(), text("clip.srt", SRT)]);

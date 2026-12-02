@@ -1,10 +1,10 @@
 import { Captions, FolderOpen, Play } from "lucide-react";
-import { useEffect, useEffectEvent, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ACCENTS, STORAGE_KEY, accentFrom, loadAccent } from "./accent";
 import { cx } from "./lib/cx";
 import { STEP } from "./media";
 import { Player, type Opened } from "./Player";
-import { isSubtitles, toVtt } from "./subtitles";
+import { decode, isSubtitles, toVtt } from "./subtitles";
 
 /*
  * vplayer, as first built in 2022: a video player with its own controls, a glass bar that steps aside while
@@ -67,6 +67,8 @@ export function VPlayer() {
   const [message, setMessage] = useState("");
   const [dragging, setDragging] = useState(false);
   const [accent, setAccent] = useState(recallAccent);
+  // the video open now, for subtitles that finish reading after another one opened
+  const playing = useRef<string>(undefined);
 
   // the visitor's files never leave the tab: their object URLs go when others replace them, or the page closes
   useEffect(() => {
@@ -78,15 +80,28 @@ export function VPlayer() {
     return () => URL.revokeObjectURL(subtitles.url);
   }, [subtitles]);
 
+  /** Plays a video; its object URL, for the subtitles that go with it. */
   function openVideo(file: File) {
-    setVideo({ url: URL.createObjectURL(file), name: file.name });
+    const url = URL.createObjectURL(file);
+    playing.current = url;
+    setVideo({ url, name: file.name });
     // the last video's subtitles aren't this one's
     setSubtitles(null);
     setMessage(`Playing ${file.name}.`);
+    return url;
   }
 
-  async function openSubtitles(file: File) {
-    const vtt = toVtt(await file.text());
+  /** Reads subtitles for the video at `forVideo`, and puts them beside it if it's still the one open. */
+  async function openSubtitles(file: File, forVideo: string) {
+    let text: string;
+    try {
+      text = decode(await file.arrayBuffer());
+    } catch {
+      if (playing.current === forVideo) setMessage(`This browser couldn't read ${file.name}.`);
+      return;
+    }
+    if (playing.current !== forVideo) return;
+    const vtt = toVtt(text);
     if (!vtt) {
       setMessage(`There are no subtitles in ${file.name}.`);
       return;
@@ -99,9 +114,9 @@ export function VPlayer() {
   function take(files: File[]) {
     const clip = files.find(isVideo);
     const subs = files.find((f) => isSubtitles(f.name));
-    if (clip) openVideo(clip);
+    const forVideo = clip ? openVideo(clip) : video?.url;
     if (subs) {
-      if (clip || video) void openSubtitles(subs);
+      if (forVideo) void openSubtitles(subs, forVideo);
       else setMessage("Open a video first, then its subtitles.");
     }
     if (!clip && !subs && files[0]) setMessage(`${files[0].name} isn't a video, or subtitles.`);

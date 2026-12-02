@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { cueText, isSubtitles, toVtt } from "./subtitles";
+import { cueText, decode, isSubtitles, toVtt } from "./subtitles";
 
 const SRT = `1
 00:00:01,000 --> 00:00:03,500
@@ -107,5 +107,17 @@ describe("cueText", () => {
   test("an SRT's position marks are left out", () => {
     expect(cueText("{\\an8}up top")).toBe("up top");
     expect(cueText("{\\pos(10,20)}{\\an1}there")).toBe("there");
+  });
+});
+
+describe("decode", () => {
+  test("a file in UTF-8 reads as it is", () => {
+    expect(decode(new TextEncoder().encode("café ♪"))).toBe("café ♪");
+  });
+
+  test("an older file, in Windows-1252, reads too", () => {
+    // "café naïve" as Windows wrote it (Node reads 0x80 to 0x9f as Latin-1, not as browsers do: the browser
+    // tests check those, the curly quotes)
+    expect(decode(Uint8Array.of(0x63, 0x61, 0x66, 0xe9, 0x20, 0x6e, 0x61, 0xef, 0x76, 0x65))).toBe("café naïve");
   });
 });

@@ -20,6 +20,15 @@ function time(t: string) {
   return m && `${two(m[1])}:${two(m[2])}:${two(m[3])}.${(m[4] ?? "").padEnd(3, "0")}`;
 }
 
+/** A subtitles file's text: UTF-8, or Windows-1252 when it isn't, as many older SRT files are. */
+export function decode(bytes: ArrayBuffer | Uint8Array) {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+}
+
 /** The file's text with its byte-order mark gone and its line ends made \n. */
 const tidy = (text: string) => text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
 
