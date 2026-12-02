@@ -11,6 +11,10 @@ const player = (page: Page) => page.getByRole("group", { name: /^video player/ }
 const status = (page: Page) => page.getByRole("status");
 const bar = (page: Page) => page.locator("[data-bar]");
 
+/** The accent the page is drawn in. */
+const accent = (page: Page) =>
+  page.locator("[style*='--accent']").evaluate((el) => getComputedStyle(el).getPropertyValue("--accent").trim());
+
 /** What the video is doing. */
 const state = (page: Page) =>
   video(page).evaluate((v: HTMLVideoElement) => ({
@@ -297,7 +301,7 @@ test("subtitles from a .vtt show beside the video, and the CC button and c hide 
 
   await page.getByRole("button", { name: "hide the subtitles" }).click();
   await expect.poll(() => cue(page)).toBeNull();
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // from the button the click left the focus on
   await page.keyboard.press("c");
   await expect.poll(() => cue(page)).toBe("hello from a vtt");
   await expect(page.getByRole("button", { name: "hide the subtitles" })).toBeVisible();
@@ -423,11 +427,23 @@ test("what isn't a video, or can't be played, or comes too early, is said so", a
   await expect(status(page)).toHaveText("There are no subtitles in empty.srt.");
 });
 
-test("picture in picture is offered where the browser has it", async ({ page }) => {
+test("picture in picture: offered where the browser has it, and entered from its button", async ({ page }) => {
   await page.goto("/");
   await openClip(page);
-  const offered = await page.evaluate(() => document.pictureInPictureEnabled);
-  await expect(page.getByRole("button", { name: "picture in picture" })).toHaveCount(offered ? 1 : 0);
+  const button = page.getByRole("button", { name: "picture in picture", exact: true });
+  if (!(await page.evaluate(() => document.pictureInPictureEnabled))) {
+    await expect(button).toHaveCount(0);
+    test.info().annotations.push({
+      type: "not tested",
+      description: "this browser has no picture in picture: entering it from the button isn't tested here",
+    });
+    return;
+  }
+  await button.click();
+  await expect.poll(() => page.evaluate(() => document.pictureInPictureElement?.tagName ?? null)).toBe("VIDEO");
+  await expect(page.getByRole("button", { name: "leave picture in picture" })).toBeVisible();
+  await page.getByRole("button", { name: "leave picture in picture" }).click();
+  await expect.poll(() => page.evaluate(() => document.pictureInPictureElement)).toBeNull();
 });
 
 test("fullscreen, from its button and from f", async ({ page }) => {
@@ -437,26 +453,24 @@ test("fullscreen, from its button and from f", async ({ page }) => {
   await page.getByRole("button", { name: "fullscreen", exact: true }).click();
   await expect.poll(fullOne).toBe("video player: clip.webm");
   await expect(page.getByRole("button", { name: "exit fullscreen" })).toBeVisible();
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // from the button the click left the focus on
   await page.keyboard.press("f");
   await expect.poll(fullOne).toBeNull();
 });
 
 test("the accent: the 2022 blue, a swatch, or clr in the address, as the attribute was", async ({ page }) => {
-  const accent = () =>
-    page.locator("[style*='--accent']").evaluate((el) => getComputedStyle(el).getPropertyValue("--accent").trim());
   await page.goto("/");
-  expect(await accent()).toBe("#2589ff");
+  expect(await accent(page)).toBe("#2589ff");
   await expect(page.getByRole("button", { name: "blue" })).toHaveAttribute("aria-pressed", "true");
 
   await page.getByRole("button", { name: "green" }).click();
-  expect(await accent()).toBe("#1fbf75");
+  expect(await accent(page)).toBe("#1fbf75");
   await page.reload();
   // kept by this browser
   await expect(page.getByRole("button", { name: "green" })).toHaveAttribute("aria-pressed", "true");
 
   await page.goto("/?clr=ff256e");
-  expect(await accent()).toBe("#ff256e");
+  expect(await accent(page)).toBe("#ff256e");
   await expect(page.getByRole("button", { name: "pink" })).toHaveAttribute("aria-pressed", "true");
 });
 
@@ -490,7 +504,7 @@ test("the words on the accent read, whatever the colour", async ({ page }) => {
   expect(await legibility(page.locator("[aria-hidden] > div > button").nth(1))).toBeGreaterThanOrEqual(4.5);
 });
 
-test("with storage blocked, it still plays, in blue", async ({ page }) => {
+test("with storage blocked, it opens in blue, a swatch holds for the visit, and it plays", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript(() => {
@@ -501,8 +515,13 @@ test("with storage blocked, it still plays, in blue", async ({ page }) => {
     });
   });
   await page.goto("/");
+  expect(await accent(page)).toBe("#2589ff");
+  await expect(page.getByRole("button", { name: "blue" })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "pink" }).click();
+  expect(await accent(page)).toBe("#ff256e");
+  await expect(page.getByRole("button", { name: "pink" })).toHaveAttribute("aria-pressed", "true");
   await openClip(page);
+  expect(await accent(page)).toBe("#ff256e");
   expect(errors).toEqual([]);
 });
 
