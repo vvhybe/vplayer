@@ -1,0 +1,12 @@
+@import "tailwindcss";
+@import "./frame/theme.css";
+
+/* a word over the picture (a skip, the volume, the speed) fades in, then out */
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
