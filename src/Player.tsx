@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { cx } from "./lib/cx";
-import { RATES, STEP, clock, nextRate, seekTo, stepVolume } from "./media";
+import { RATES, START, STEP, clock, nextRate, read, seekTo, stepVolume, type Media } from "./media";
 import { Slider } from "./Slider";
 import { cueText } from "./subtitles";
 
@@ -28,51 +28,6 @@ const IDLE = 2300;
 const SLIDER_KEYS = /^(Arrow|Page|Home$|End$)/;
 // the keys that turn something on and off: held down, they turn it once
 const TOGGLES = new Set([" ", "k", "p", "m", "f", "c"]);
-
-/** What the player shows, read off the video whenever it reports a change. */
-type Media = {
-  time: number;
-  duration: number;
-  buffered: number;
-  playing: boolean;
-  waiting: boolean;
-  ready: boolean;
-  volume: number;
-  muted: boolean;
-  rate: number;
-};
-
-const START: Media = {
-  time: 0,
-  duration: Number.NaN,
-  buffered: 0,
-  playing: false,
-  waiting: false,
-  ready: false,
-  volume: 1,
-  muted: false,
-  rate: 1,
-};
-
-/** How far the browser has loaded from where the video is now. */
-function bufferedEnd(v: HTMLVideoElement) {
-  for (let i = 0; i < v.buffered.length; i++) {
-    if (v.buffered.start(i) <= v.currentTime && v.currentTime <= v.buffered.end(i)) return v.buffered.end(i);
-  }
-  return 0;
-}
-
-const read = (v: HTMLVideoElement): Media => ({
-  time: v.currentTime,
-  duration: v.duration,
-  buffered: bufferedEnd(v),
-  playing: !v.paused && !v.ended,
-  waiting: !v.paused && v.readyState < HTMLMediaElement.HAVE_FUTURE_DATA,
-  ready: v.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA,
-  volume: v.volume,
-  muted: v.muted,
-  rate: v.playbackRate,
-});
 
 // Picture in picture is there or not for the whole visit; Firefox offers its own button instead
 const never = () => () => {};
@@ -180,8 +135,9 @@ export function Player({ video: opened, subtitles, onFailed, onEmptySubtitles }:
   useEffect(() => {
     const v = video.current;
     if (!v) return;
-    v.play().catch(() => {
-      if (!v.isConnected) return;
+    v.play().catch((e: unknown) => {
+      // refused its sound before a click or a key: muted, it may start; any other failure, the controls show
+      if (!(e instanceof DOMException && e.name === "NotAllowedError") || !v.isConnected) return;
       v.muted = true;
       return v.play().catch(() => {});
     });

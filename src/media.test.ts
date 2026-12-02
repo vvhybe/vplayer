@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { RATES, STEP, clock, nextRate, seekTo, stepVolume } from "./media";
+import { RATES, STEP, clock, nextRate, read, seekTo, stepVolume, type Video } from "./media";
 
 describe("clock", () => {
   test("minutes and seconds, padded", () => {
@@ -58,5 +58,62 @@ describe("volume", () => {
   test("without floating-point crumbs", () => {
     expect(stepVolume(0.7, 0.1)).toBe(0.8);
     expect(stepVolume(0.3, -0.1)).toBe(0.2);
+  });
+});
+
+describe("read", () => {
+  /** The time ranges a browser reports, from pairs. */
+  const ranges = (pairs: [number, number][]) =>
+    ({ length: pairs.length, start: (i: number) => pairs[i][0], end: (i: number) => pairs[i][1] }) as TimeRanges;
+  const video = (over: Partial<Video> = {}): Video => ({
+    currentTime: 4,
+    duration: 12,
+    buffered: ranges([[0, 6]]),
+    paused: false,
+    ended: false,
+    readyState: 4,
+    volume: 1,
+    muted: false,
+    playbackRate: 1,
+    ...over,
+  });
+
+  test("a playing video, as the controls show it", () => {
+    expect(read(video())).toEqual({
+      time: 4,
+      duration: 12,
+      buffered: 6,
+      playing: true,
+      waiting: false,
+      ready: true,
+      volume: 1,
+      muted: false,
+      rate: 1,
+    });
+  });
+
+  test("short of data while it plays, it's waiting", () => {
+    expect(read(video({ readyState: 2 })).waiting).toBe(true);
+    expect(read(video({ readyState: 2, paused: true })).waiting).toBe(false);
+  });
+
+  test("at its end, it's neither playing nor waiting", () => {
+    const end = read(video({ currentTime: 12, ended: true, readyState: 2 }));
+    expect(end.playing).toBe(false);
+    expect(end.waiting).toBe(false);
+  });
+
+  test("what's loaded counts from where it is now", () => {
+    expect(
+      read(
+        video({
+          buffered: ranges([
+            [0, 2],
+            [3, 9],
+          ]),
+        }),
+      ).buffered,
+    ).toBe(9);
+    expect(read(video({ buffered: ranges([[5, 9]]) })).buffered).toBe(0);
   });
 });
