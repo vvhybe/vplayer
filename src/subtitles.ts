@@ -6,16 +6,18 @@
 /** A subtitles file, by its name: .vtt or .srt. */
 export const isSubtitles = (name: string) => /.\.(vtt|srt)$/i.test(name);
 
-// 0:00:01,5 or 00:00:01.500: hours, minutes, seconds, and a fraction after a comma (SRT) or a dot
-const TIME = /^(\d{1,2}):(\d{1,2}):(\d{1,2})[,.](\d{1,3})$/;
-const ARROW = /^(\S+)\s+-->\s+(\S+)/;
+// 0:00:01,5, 00:00:01.500 or 100:00:01: hours (up to three digits), minutes, seconds, and a fraction
+// after a comma (SRT) or a dot, if there's one
+const TIME = /^(\d{1,3}):(\d{1,2}):(\d{1,2})(?:[,.](\d{1,3}))?$/;
+// the two times, with or without spaces round the arrow
+const ARROW = /^([^\s-]+)\s*-->\s*([^\s-]+)/;
 
 const two = (n: string) => n.padStart(2, "0");
 
 /** A time as WebVTT writes it, 00:00:01.500; null if it isn't one. */
 function time(t: string) {
   const m = TIME.exec(t);
-  return m && `${two(m[1])}:${two(m[2])}:${two(m[3])}.${m[4].padEnd(3, "0")}`;
+  return m && `${two(m[1])}:${two(m[2])}:${two(m[3])}.${(m[4] ?? "").padEnd(3, "0")}`;
 }
 
 /** The file's text with its byte-order mark gone and its line ends made \n. */

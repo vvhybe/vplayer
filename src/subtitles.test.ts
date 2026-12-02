@@ -41,6 +41,20 @@ one cue.
     expect(toVtt("1\n0:00:01,5 --> 0:00:02,25\nshort\n")).toBe("WEBVTT\n\n00:00:01.500 --> 00:00:02.250\nshort\n");
   });
 
+  test("a time without its fraction has none", () => {
+    expect(toVtt("1\n00:00:01 --> 00:00:02,5\nwhole\n")).toBe("WEBVTT\n\n00:00:01.000 --> 00:00:02.500\nwhole\n");
+  });
+
+  test("a film past a hundred hours keeps its hours", () => {
+    expect(toVtt("1\n100:00:01,000 --> 100:00:02,000\nlong\n")).toBe(
+      "WEBVTT\n\n100:00:01.000 --> 100:00:02.000\nlong\n",
+    );
+  });
+
+  test("an arrow without spaces round it still joins the two times", () => {
+    expect(toVtt("1\n00:00:01,000-->00:00:02,000\ntight\n")).toBe("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\ntight\n");
+  });
+
   test("a cue without a number, or with blank lines around, still counts", () => {
     expect(toVtt("\n\n00:00:01,000 --> 00:00:02,000\nno number\n\n\n")).toBe(
       "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nno number\n",
