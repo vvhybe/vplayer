@@ -52,6 +52,20 @@ const text = (name: string, body: string, type = "") => ({ name, type, base64: B
 const VTT = "WEBVTT\n\n00:00:00.000 --> 00:00:11.000\nhello from a vtt\n";
 const SRT = "1\r\n00:00:00,000 --> 00:00:11,000\r\nhello from an srt\r\n";
 
+/** Adds subtitles to the open video, from the device. */
+async function addSubtitles(page: Page, name: string, body: string | Buffer, mimeType = "text/vtt") {
+  await page.getByLabel("subtitles", { exact: true }).setInputFiles({ name, mimeType, buffer: Buffer.from(body) });
+}
+
+/** Presses Tab until the keyboard's focus is in the bar. */
+async function tabIntoBar(page: Page) {
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press("Tab");
+    if (await bar(page).evaluate((el) => el.contains(document.activeElement))) return;
+  }
+  throw new Error("Tab never reached the bar");
+}
+
 /** The words the subtitles show right now, over the picture; null when none show. */
 async function cue(page: Page) {
   const shown = page.locator("[data-cue]");
@@ -142,13 +156,54 @@ test("the bar steps aside while it plays, and comes back for the pointer or the 
   await expect(bar(page)).toHaveCSS("opacity", "1");
 
   await expect(bar(page)).toHaveAttribute("data-bar", "aside", { timeout: 4000 });
-  await page.getByRole("button", { name: "pause", exact: true }).focus();
+  await tabIntoBar(page);
+  await expect(bar(page)).toHaveAttribute("data-bar", "shown");
   await expect(bar(page)).toHaveCSS("opacity", "1");
 
   // paused, it stays
   await page.keyboard.press("k");
   await page.waitForTimeout(2600);
   await expect(bar(page)).toHaveAttribute("data-bar", "shown");
+});
+
+test("after a click in the bar, it still steps aside, and the subtitles come down with it", async ({ page }) => {
+  await page.goto("/");
+  await openClip(page);
+  await addSubtitles(page, "clip.vtt", VTT);
+  await expect.poll(() => cue(page)).toBe("hello from a vtt");
+  const seek = page.getByRole("slider", { name: "seek" });
+  const b = (await seek.boundingBox())!;
+  await page.mouse.click(b.x + b.width * 0.2, b.y + b.height / 2);
+  await expect(seek).toBeFocused();
+
+  // a click's focus isn't the keyboard's: once the pointer rests, the bar goes, and lets clicks through
+  await expect(bar(page)).toHaveAttribute("data-bar", "aside", { timeout: 4000 });
+  await expect(bar(page)).toHaveCSS("opacity", "0");
+  await expect(bar(page)).toHaveCSS("pointer-events", "none");
+  // the words drop to the foot of the picture, where the bar was
+  const stage = (await player(page).boundingBox())!;
+  await expect
+    .poll(() => page.locator("[data-cue]").evaluate((el) => parseFloat(getComputedStyle(el).bottom)))
+    .toBeCloseTo(stage.height * 0.06, 0);
+});
+
+test("while the keyboard is in the bar, it stays, and the subtitles stay above it", async ({ page }) => {
+  await page.goto("/");
+  await openClip(page);
+  await addSubtitles(page, "clip.vtt", VTT);
+  await expect.poll(() => cue(page)).toBe("hello from a vtt");
+  await tabIntoBar(page);
+  // longer than the pointer's 2.3 s
+  await page.waitForTimeout(3000);
+  await expect(bar(page)).toHaveAttribute("data-bar", "shown");
+  await expect(bar(page)).toHaveCSS("opacity", "1");
+  await expect
+    .poll(async () => {
+      const words = (await page.locator("[data-cue] span").boundingBox())!;
+      const top = (await bar(page).boundingBox())!.y;
+      return words.y + words.height <= top;
+    })
+    .toBe(true);
 });
 
 test("subtitles from a .vtt show beside the video, and the CC button and c hide them", async ({ page }) => {

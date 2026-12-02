@@ -140,6 +140,8 @@ export function Player({ video: opened, subtitles, onFailed }: Props) {
   // the subtitles hidden with the CC button, by their file: new ones show
   const [hiddenFor, setHiddenFor] = useState<string | null>(null);
   const [flash, setFlash] = useState<{ text: string; side: Side; n: number } | null>(null);
+  // the keyboard's focus is in the bar: it stays while it is (a click's focus doesn't keep it)
+  const [held, setHeld] = useState(false);
   const pip = usePictureInPicture();
 
   useEffect(() => {
@@ -305,7 +307,8 @@ export function Player({ video: opened, subtitles, onFailed }: Props) {
     return () => window.removeEventListener("keydown", listen);
   }, []);
 
-  const bar = !media.playing || !idle;
+  // the one answer to whether the bar shows: its look, the subtitles' place and the pointer all follow it
+  const bar = !media.playing || !idle || held;
   const VolumeIcon = silent ? VolumeX : media.volume < 0.5 ? Volume1 : Volume2;
 
   return (
@@ -322,7 +325,7 @@ export function Player({ video: opened, subtitles, onFailed }: Props) {
         // the stage is night whatever the page is: its glass and its words stay dark over the picture
         "[--color-bg:#070708] [--color-dim:#8d8c88] [--color-edge:#2a2a28] [--color-fg:#ecebe6]",
         full ? "rounded-none" : "rounded-2xl shadow-[0_0_8px_2px_var(--accent)]",
-        media.playing && idle && "cursor-none",
+        !bar && "cursor-none",
       )}
     >
       <video
@@ -412,7 +415,8 @@ export function Player({ video: opened, subtitles, onFailed }: Props) {
           className={cx(
             "pointer-events-none absolute inset-x-[6%] text-center leading-snug whitespace-pre-line text-white",
             "text-[clamp(0.8rem,2.6cqw,2.4rem)] motion-safe:transition-[bottom] motion-safe:duration-300",
-            bar ? "bottom-[4.75rem]" : "bottom-[6%]",
+            // above the bar while it shows (its top is 4.875rem up at most), at the foot of the picture once it's gone
+            bar ? "bottom-[5.25rem]" : "bottom-[6%]",
           )}
         >
           <span className="rounded-md bg-black/75 box-decoration-clone px-[0.4em] py-[0.1em]">{cue}</span>
@@ -435,9 +439,14 @@ export function Player({ video: opened, subtitles, onFailed }: Props) {
 
       <div
         data-bar={bar ? "shown" : "aside"}
+        onFocus={(e) => setHeld(e.target.matches(":focus-visible"))}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) setHeld(false);
+        }}
         className={cx(
           "absolute inset-x-2 bottom-2 z-10 grid gap-0.5 rounded-2xl px-2.5 pt-1 pb-1.5 text-sm glass motion-safe:transition-[opacity,translate] motion-safe:duration-300 sm:inset-x-3 sm:bottom-3 sm:px-3",
-          !bar && "translate-y-2 opacity-0 focus-within:translate-y-0 focus-within:opacity-100",
+          // aside, it lets a click through to the picture
+          !bar && "pointer-events-none translate-y-2 opacity-0",
         )}
       >
         <Slider
