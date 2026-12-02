@@ -304,6 +304,14 @@ test("subtitles still being read when another video opens are left out", async (
   expect(await status(page).textContent()).toBe("Playing second.webm.");
 });
 
+test("a WebVTT file with no cue in it is said so", async ({ page }) => {
+  await page.goto("/");
+  await openClip(page);
+  await addSubtitles(page, "empty.vtt", "WEBVTT\n\njust some words, and no timing\n");
+  await expect(status(page)).toHaveText("There are no subtitles in empty.vtt.");
+  await expect(page.getByRole("button", { name: /the subtitles$/ })).toHaveCount(0);
+});
+
 test("a video and its subtitles dropped together both come in", async ({ page }) => {
   await page.goto("/");
   await drop(page, [clip(), text("clip.srt", SRT)]);

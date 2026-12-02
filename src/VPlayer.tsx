@@ -167,6 +167,10 @@ export function VPlayer() {
           video={video}
           subtitles={subtitles}
           onFailed={() => setMessage(`This browser can't play ${video.name}.`)}
+          onEmptySubtitles={(empty) => {
+            setSubtitles((now) => (now === empty ? null : now));
+            setMessage(`There are no subtitles in ${empty.name}.`);
+          }}
         />
       ) : (
         // min-w-0: a 16:9 box taller than its ratio on a phone mustn't widen the page to keep it

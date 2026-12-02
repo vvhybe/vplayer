@@ -121,6 +121,8 @@ type Props = {
   subtitles: Opened | null;
   /** the video can't be played by this browser */
   onFailed: () => void;
+  /** the subtitles loaded, and hold no cue the browser could read */
+  onEmptySubtitles: (subtitles: Opened) => void;
 };
 
 /**
@@ -128,7 +130,7 @@ type Props = {
  * buttons while it's paused, and a glass bar of controls that steps aside while it plays. The keys work
  * anywhere on the page.
  */
-export function Player({ video: opened, subtitles, onFailed }: Props) {
+export function Player({ video: opened, subtitles, onFailed, onEmptySubtitles }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const track = useRef<HTMLTrackElement>(null);
@@ -184,9 +186,13 @@ export function Player({ video: opened, subtitles, onFailed }: Props) {
   const captions = Boolean(subtitles) && hiddenFor !== subtitles?.url;
   // the browser follows the cues ("hidden": read, not drawn) and the player draws them itself, above its bar
   const [cue, setCue] = useState("");
+  const emptied = useEffectEvent(() => {
+    if (subtitles) onEmptySubtitles(subtitles);
+  });
   useEffect(() => {
-    const t = track.current?.track;
-    if (!t) return;
+    const el = track.current;
+    const t = el?.track;
+    if (!el || !t) return;
     t.mode = "hidden";
     const change = () =>
       setCue(
@@ -194,9 +200,18 @@ export function Player({ video: opened, subtitles, onFailed }: Props) {
           .map((c) => cueText((c as VTTCue).text))
           .join("\n"),
       );
+    // a WebVTT file may hold no cue the browser can read: the page says so
+    const loaded = () => {
+      if (!t.cues?.length) emptied();
+    };
+    const failed = () => emptied();
     t.addEventListener("cuechange", change);
+    el.addEventListener("load", loaded);
+    el.addEventListener("error", failed);
     return () => {
       t.removeEventListener("cuechange", change);
+      el.removeEventListener("load", loaded);
+      el.removeEventListener("error", failed);
       setCue("");
     };
   }, [subtitles]);
