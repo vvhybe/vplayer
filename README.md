@@ -14,7 +14,8 @@ A video player with its own controls.
   or use the keyboard. Back and on five seconds, the volume, the speed from a quarter to four times, picture in
   picture where your browser has it, and full screen.
 - Subtitles beside the video: a `.vtt` file plays as it is, an `.srt` is rewritten as WebVTT in your browser first.
-  Drop a video and its subtitles together and both come in.
+  Drop a video and its subtitles together and both come in. The player draws the subtitles itself, above its bar,
+  so they don't show in picture in picture, or in an iPhone's own full screen.
 - One colour for its seek bar, its glow and its play button: pick a swatch, or set it in the address,
   `?clr=ff256e`.
 - Night by default, paper when your device is in light mode; the stage stays night. Installs to a home screen.
