@@ -140,6 +140,41 @@ test("the keys: play and pause, five seconds either way, the volume, mute, the s
 
   await key("k");
   await expect.poll(async () => (await state(page)).paused).toBe(false);
+
+  // and the player names them all
+  const named = (await player(page).getAttribute("aria-keyshortcuts"))!.split(" ");
+  for (const k of ["Space", "K", "P", "M", "F", "C", "<", ">", "ArrowLeft", "ArrowRight", "Home", "End"]) {
+    expect(named, k).toContain(k);
+  }
+});
+
+test("a key held down turns what it toggles once, not on and off", async ({ page }) => {
+  await page.goto("/");
+  await openClip(page);
+  // a second down before the up is the key repeating
+  for (const k of ["k", "m"]) {
+    await page.keyboard.down(k);
+    await page.keyboard.down(k);
+    await page.keyboard.up(k);
+  }
+  await expect.poll(async () => (await state(page)).paused).toBe(true);
+  await expect.poll(async () => (await state(page)).muted).toBe(true);
+});
+
+test("after a click on the round buttons, space still plays", async ({ page }) => {
+  await page.goto("/");
+  await openClip(page);
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(async () => (await state(page)).time).toBeCloseTo(10, 1);
+  // back 5 s, the first of the three over the paused picture
+  await page.locator("[aria-hidden] > div > button").first().click();
+  await expect.poll(async () => (await state(page)).time).toBeCloseTo(5, 1);
+  await page.keyboard.press("Space");
+  await expect.poll(async () => (await state(page)).paused).toBe(false);
+  expect((await state(page)).time).toBeGreaterThanOrEqual(5);
 });
 
 test("the bar steps aside while it plays, and comes back for the pointer or the keyboard", async ({ page }) => {

@@ -26,6 +26,8 @@ export type Opened = { url: string; name: string };
 const IDLE = 2300;
 // the volume slider keeps the keys a slider uses itself
 const SLIDER_KEYS = /^(Arrow|Page|Home$|End$)/;
+// the keys that turn something on and off: held down, they turn it once
+const TOGGLES = new Set([" ", "k", "p", "m", "f", "c"]);
 
 /** What the player shows, read off the video whenever it reports a change. */
 type Media = {
@@ -97,6 +99,9 @@ const SIDE: Record<Side, string> = {
   center: "left-1/2 -translate-1/2",
   right: "right-[12%] -translate-y-1/2",
 };
+
+// the round buttons are the pointer's: a click on one leaves the focus where it was, so space still plays
+const keepFocus = (e: React.PointerEvent) => e.preventDefault();
 
 // the original's round buttons over a paused video
 const ROUND =
@@ -301,6 +306,10 @@ export function Player({ video: opened, subtitles, onFailed, onEmptySubtitles }:
     // a focused button keeps its space and its Enter
     if ((e.key === " " || e.key === "Enter") && e.target instanceof HTMLButtonElement) return;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (e.repeat && TOGGLES.has(key)) {
+      e.preventDefault();
+      return;
+    }
     if (key === " " || key === "k" || key === "p") toggle();
     else if (key === "ArrowLeft") skip(-STEP);
     else if (key === "ArrowRight") skip(STEP);
@@ -332,7 +341,7 @@ export function Player({ video: opened, subtitles, onFailed, onEmptySubtitles }:
       ref={root}
       role="group"
       aria-label={`video player: ${opened.name}`}
-      aria-keyshortcuts="Space K M F C ArrowLeft ArrowRight ArrowUp ArrowDown Home End"
+      aria-keyshortcuts="Space K P M F C ArrowLeft ArrowRight ArrowUp ArrowDown Home End < >"
       onPointerMove={poke}
       onPointerDown={poke}
       onFocus={poke}
@@ -385,6 +394,7 @@ export function Player({ video: opened, subtitles, onFailed, onEmptySubtitles }:
             <button
               type="button"
               tabIndex={-1}
+              onPointerDown={keepFocus}
               onClick={() => skip(-STEP)}
               className={cx(ROUND, "size-9 glass @sm:size-12")}
             >
@@ -393,6 +403,7 @@ export function Player({ video: opened, subtitles, onFailed, onEmptySubtitles }:
             <button
               type="button"
               tabIndex={-1}
+              onPointerDown={keepFocus}
               onClick={toggle}
               // the original's play button took the accent once the video had loaded
               className={cx(ROUND, "size-12 @sm:size-18", media.ready ? "bg-(--accent) text-white" : "glass")}
@@ -402,6 +413,7 @@ export function Player({ video: opened, subtitles, onFailed, onEmptySubtitles }:
             <button
               type="button"
               tabIndex={-1}
+              onPointerDown={keepFocus}
               onClick={() => skip(STEP)}
               className={cx(ROUND, "size-9 glass @sm:size-12")}
             >
