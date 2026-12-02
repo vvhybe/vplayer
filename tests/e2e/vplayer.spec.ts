@@ -1,0 +1,299 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+
+// a clip made for these tests: twelve seconds of a test pattern and a tone, WebM so any Chromium plays it
+const CLIP = join(process.cwd(), "tests/fixtures/clip.webm");
+
+const video = (page: Page) => page.locator("video");
+const player = (page: Page) => page.getByRole("group", { name: /^video player/ });
+const status = (page: Page) => page.getByRole("status");
+const bar = (page: Page) => page.locator("[data-bar]");
+
+/** What the video is doing. */
+const state = (page: Page) =>
+  video(page).evaluate((v: HTMLVideoElement) => ({
+    time: v.currentTime,
+    paused: v.paused,
+    volume: v.volume,
+    muted: v.muted,
+    rate: v.playbackRate,
+  }));
+
+/** Opens the test clip from the device, and waits for it to play, with its sound up. */
+async function openClip(page: Page) {
+  await page.getByLabel("open a video").setInputFiles(CLIP);
+  await expect.poll(async () => (await state(page)).time).toBeGreaterThan(0);
+  // the browser may have started it muted; the tests start from a known volume
+  await video(page).evaluate((v: HTMLVideoElement) => {
+    v.muted = false;
+    v.volume = 1;
+  });
+  // the keys belong to the page once nothing typed into has the focus
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+}
+
+/** Drops files on the page, as a desktop's file manager would. */
+async function drop(page: Page, files: { name: string; type: string; base64: string }[]) {
+  await page.evaluate((files) => {
+    const data = new DataTransfer();
+    for (const f of files) {
+      const bytes = Uint8Array.from(atob(f.base64), (c) => c.charCodeAt(0));
+      data.items.add(new File([bytes], f.name, { type: f.type }));
+    }
+    const target = document.querySelector("main")!;
+    target.dispatchEvent(new DragEvent("dragover", { dataTransfer: data, bubbles: true, cancelable: true }));
+    target.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }));
+  }, files);
+}
+const clip = () => ({ name: "clip.webm", type: "video/webm", base64: readFileSync(CLIP).toString("base64") });
+const text = (name: string, body: string, type = "") => ({ name, type, base64: Buffer.from(body).toString("base64") });
+
+const VTT = "WEBVTT\n\n00:00:00.000 --> 00:00:11.000\nhello from a vtt\n";
+const SRT = "1\r\n00:00:00,000 --> 00:00:11,000\r\nhello from an srt\r\n";
+
+/** The words the subtitles show right now, over the picture; null when none show. */
+async function cue(page: Page) {
+  const shown = page.locator("[data-cue]");
+  return (await shown.count()) ? shown.innerText() : null;
+}
+
+test("it opens on “open or drop a video”, and asks the network for no video", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (r.resourceType() === "media" || /\.(mp4|webm|mov|m4v|ogv)(\?|$)/.test(r.url())) asked.push(r.url());
+  });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "open or drop a video" })).toBeVisible();
+  await expect(page.getByText("It plays on this device, and is never uploaded.")).toBeVisible();
+  await expect(video(page)).toHaveCount(0);
+  // a live region must be in the page before its words change, or it isn't announced
+  await expect(status(page)).toHaveText("");
+  expect(asked).toEqual([]);
+});
+
+test("a video opened from the device plays from the tab's own memory", async ({ page }) => {
+  await page.goto("/");
+  await openClip(page);
+  await expect(video(page)).toHaveAttribute("src", /^blob:/);
+  await expect(player(page)).toHaveAccessibleName("video player: clip.webm");
+  await expect(status(page)).toHaveText("Playing clip.webm.");
+  await expect(page.getByRole("button", { name: "pause", exact: true })).toBeVisible();
+});
+
+test("a video dropped on the page plays", async ({ page }) => {
+  await page.goto("/");
+  await drop(page, [clip()]);
+  await expect(video(page)).toHaveAttribute("src", /^blob:/);
+  await expect.poll(async () => (await state(page)).time).toBeGreaterThan(0);
+});
+
+test("the keys: play and pause, five seconds either way, the volume, mute, the speed", async ({ page }) => {
+  await page.goto("/");
+  await openClip(page);
+  const key = (k: string) => page.keyboard.press(k);
+
+  await key("Space");
+  await expect.poll(async () => (await state(page)).paused).toBe(true);
+  await key("Home");
+  await expect.poll(async () => (await state(page)).time).toBe(0);
+  await key("ArrowRight");
+  await expect.poll(async () => (await state(page)).time).toBeCloseTo(5, 1);
+  await key("ArrowRight");
+  await key("ArrowLeft");
+  await expect.poll(async () => (await state(page)).time).toBeCloseTo(5, 1);
+  await key("ArrowLeft");
+  await key("ArrowLeft");
+  // never before the start
+  await expect.poll(async () => (await state(page)).time).toBe(0);
+
+  await key("ArrowDown");
+  await expect.poll(async () => (await state(page)).volume).toBe(0.9);
+  await key("ArrowUp");
+  await expect.poll(async () => (await state(page)).volume).toBe(1);
+  await key("m");
+  await expect.poll(async () => (await state(page)).muted).toBe(true);
+  await expect(page.getByRole("button", { name: "unmute" })).toBeVisible();
+  await key("m");
+  await expect.poll(async () => (await state(page)).muted).toBe(false);
+
+  await key(">");
+  await expect.poll(async () => (await state(page)).rate).toBe(1.5);
+  await key("<");
+  await key("<");
+  await expect.poll(async () => (await state(page)).rate).toBe(0.5);
+  await expect(page.getByRole("combobox", { name: "speed" })).toHaveValue("0.5");
+
+  await key("k");
+  await expect.poll(async () => (await state(page)).paused).toBe(false);
+});
+
+test("the bar steps aside while it plays, and comes back for the pointer or the keyboard", async ({ page }) => {
+  await page.goto("/");
+  await openClip(page);
+  const box = (await player(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
+  await expect(bar(page)).toHaveAttribute("data-bar", "shown");
+  // the original's 2.3 s, once the pointer rests
+  await expect(bar(page)).toHaveAttribute("data-bar", "aside", { timeout: 4000 });
+  await expect(bar(page)).toHaveCSS("opacity", "0");
+  await page.mouse.move(box.x + box.width / 2 + 20, box.y + box.height / 3);
+  await expect(bar(page)).toHaveAttribute("data-bar", "shown");
+  await expect(bar(page)).toHaveCSS("opacity", "1");
+
+  await expect(bar(page)).toHaveAttribute("data-bar", "aside", { timeout: 4000 });
+  await page.getByRole("button", { name: "pause", exact: true }).focus();
+  await expect(bar(page)).toHaveCSS("opacity", "1");
+
+  // paused, it stays
+  await page.keyboard.press("k");
+  await page.waitForTimeout(2600);
+  await expect(bar(page)).toHaveAttribute("data-bar", "shown");
+});
+
+test("subtitles from a .vtt show beside the video, and the CC button and c hide them", async ({ page }) => {
+  await page.goto("/");
+  await openClip(page);
+  await page.getByLabel("subtitles", { exact: true }).setInputFiles({
+    name: "clip.vtt",
+    mimeType: "text/vtt",
+    buffer: Buffer.from(VTT),
+  });
+  await expect(status(page)).toHaveText("Subtitles from clip.vtt.");
+  await expect.poll(() => cue(page)).toBe("hello from a vtt");
+
+  await page.getByRole("button", { name: "hide the subtitles" }).click();
+  await expect.poll(() => cue(page)).toBeNull();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("c");
+  await expect.poll(() => cue(page)).toBe("hello from a vtt");
+  await expect(page.getByRole("button", { name: "hide the subtitles" })).toBeVisible();
+});
+
+test("subtitles from an .srt are rewritten as WebVTT, and show", async ({ page }) => {
+  await page.goto("/");
+  await openClip(page);
+  await page.getByLabel("subtitles", { exact: true }).setInputFiles({
+    name: "clip.srt",
+    mimeType: "application/x-subrip",
+    buffer: Buffer.from(SRT),
+  });
+  await expect(status(page)).toHaveText("Subtitles from clip.srt.");
+  await expect.poll(() => cue(page)).toBe("hello from an srt");
+});
+
+test("a video and its subtitles dropped together both come in", async ({ page }) => {
+  await page.goto("/");
+  await drop(page, [clip(), text("clip.srt", SRT)]);
+  await expect.poll(() => cue(page)).toBe("hello from an srt");
+});
+
+test("what isn't a video, or can't be played, or comes too early, is said so", async ({ page }) => {
+  await page.goto("/");
+  await drop(page, [text("clip.srt", SRT)]);
+  await expect(status(page)).toHaveText("Open a video first, then its subtitles.");
+
+  await page
+    .getByLabel("open a video")
+    .setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hi") });
+  await expect(status(page)).toHaveText("notes.txt isn't a video, or subtitles.");
+  await expect(video(page)).toHaveCount(0);
+
+  await page.getByLabel("open a video").setInputFiles({
+    name: "broken.webm",
+    mimeType: "video/webm",
+    buffer: Buffer.from("not a video at all"),
+  });
+  await expect(status(page)).toHaveText("This browser can't play broken.webm.");
+
+  await page.getByLabel("another video").setInputFiles(CLIP);
+  await page.getByLabel("subtitles", { exact: true }).setInputFiles({
+    name: "empty.srt",
+    mimeType: "",
+    buffer: Buffer.from("no cues in here"),
+  });
+  await expect(status(page)).toHaveText("There are no subtitles in empty.srt.");
+});
+
+test("picture in picture is offered where the browser has it", async ({ page }) => {
+  await page.goto("/");
+  await openClip(page);
+  const offered = await page.evaluate(() => document.pictureInPictureEnabled);
+  await expect(page.getByRole("button", { name: "picture in picture" })).toHaveCount(offered ? 1 : 0);
+});
+
+test("fullscreen, from its button and from f", async ({ page }) => {
+  await page.goto("/");
+  await openClip(page);
+  const fullOne = () => page.evaluate(() => document.fullscreenElement?.getAttribute("aria-label") ?? null);
+  await page.getByRole("button", { name: "fullscreen", exact: true }).click();
+  await expect.poll(fullOne).toBe("video player: clip.webm");
+  await expect(page.getByRole("button", { name: "exit fullscreen" })).toBeVisible();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("f");
+  await expect.poll(fullOne).toBeNull();
+});
+
+test("the accent: the 2022 blue, a swatch, or clr in the address, as the attribute was", async ({ page }) => {
+  const accent = () =>
+    page.locator("[style*='--accent']").evaluate((el) => getComputedStyle(el).getPropertyValue("--accent").trim());
+  await page.goto("/");
+  expect(await accent()).toBe("#2589ff");
+  await expect(page.getByRole("button", { name: "blue" })).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: "green" }).click();
+  expect(await accent()).toBe("#1fbf75");
+  await page.reload();
+  // kept by this browser
+  await expect(page.getByRole("button", { name: "green" })).toHaveAttribute("aria-pressed", "true");
+
+  await page.goto("/?clr=ff256e");
+  expect(await accent()).toBe("#ff256e");
+  await expect(page.getByRole("button", { name: "pink" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("with storage blocked, it still plays, in blue", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new DOMException("blocked", "SecurityError");
+      },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "pink" }).click();
+  await openClip(page);
+  expect(errors).toEqual([]);
+});
+
+test("on a 320 px phone, the page, the player and its bar fit", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  await page.goto("/");
+  // a phone has nothing to drop: it's asked to play one
+  await expect(page.getByRole("heading", { name: "play a video" })).toBeVisible();
+  expect(await fits()).toBe(true);
+  await openClip(page);
+  expect(await fits()).toBe(true);
+  const stage = (await player(page).boundingBox())!;
+  for (const name of ["pause", "mute", "speed", "fullscreen"]) {
+    const control =
+      name === "speed" ? page.getByRole("combobox", { name }) : page.getByRole("button", { name, exact: true });
+    const b = (await control.boundingBox())!;
+    expect(b.x + b.width, name).toBeLessThanOrEqual(stage.x + stage.width);
+  }
+});
+
+test("on paper, the page is light and the stage stays night", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(239, 236, 228)");
+  await openClip(page);
+  // the bar's glass and its words stay night's: bone on dark, over the picture
+  await expect(bar(page)).toHaveCSS("color", "rgb(236, 235, 230)");
+  // the same glass as on a night device: night's ink, 62% of it
+  await expect(bar(page)).toHaveCSS("background-color", /^oklab\(0\.129\d* .*\/ 0\.62\)$/);
+  expect(await player(page).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(0, 0, 0)");
+});
